@@ -1,6 +1,6 @@
 // Lectura de sensor de presión resistivo (FSR) mediante divisor de voltaje
 // Conexión: 
-//   5V (o 3.3V en STM32) -> Sensor FSR -> Pin analógico -> Resistencia fija (10kΩ) -> GND
+//   5V (o 3.3V en STM32) -> Sensor FSR -> Pin analógico -> Resistencia fija (1kΩ) -> GND
 
 const int pinSensor = A1;      // Pin analógico de lectura
 const int pinSensor2 = A0;      // Pin analógico de lectura
