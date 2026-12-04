@@ -10,7 +10,17 @@ void updateHotLED(int hotPin, float temp) {
 }
 
 
-//only updates if turns on and off 
-void updateBluetoothLED(int bluetoothPin, bool isConnected) {
-  digitalWrite(bluetoothPin, isConnected ? HIGH : LOW);
+// One LED, 4 states, all driven by millis() so nothing blocks
+void updateStatusLED(int pin, bool isConnected, bool dataLost, bool tryingToReconnect) {
+  unsigned long now = millis();
+  bool on;
+  if (not isConnected) {
+    on = tryingToReconnect ? ((now % 200) < 100) : false;   // fast blink, or off if we gave up
+  } else if (dataLost) {
+    unsigned long phase = now % 1000;                        // double blink
+    on = (phase < 100) or (phase >= 200 and phase < 300);
+  } else {
+    on = true;                                               // all good: solid
+  }
+  digitalWrite(pin, on ? HIGH : LOW);
 }

@@ -3,6 +3,10 @@ int testPacket[4] = {0, 0, 0, 2000};   // thumb, index, middle, flex
 bool testDataFlowing = true;
 bool testRampOn = false;
 
+//for the temp
+float testTempC = 25.0;
+bool  testTempActive = false;
+
 // Serial commands (set the Serial Monitor line ending to "Newline"):
 //   t2000 / i1500 / m800 / f2500 -> set one value (raw, 0-4095)
 //   a3000 -> set thumb, index and middle together
@@ -26,6 +30,13 @@ void handleTestCommands() {
       case 'r': testRampOn = !testRampOn; break;
       case 'x': testDataFlowing = !testDataFlowing;
                 Serial.printf("Data flowing: %d\n", testDataFlowing); break;
+      case 'c': testTempC = v; testTempActive = true;
+                Serial.printf("Fake temperature: %d C\n", v); break;   // c45 -> 45 C
+      case 'k': testTempActive = false;
+                Serial.println("Using the real temperature sensor"); break;
+      case 'd': connected = !connected;
+                if (connected) { lastPacketTime = millis(); reconnectAttempts = 0; }
+                Serial.printf("Connected: %d\n", connected); break;
     }
   }
 }
@@ -40,4 +51,10 @@ bool getTestPacket(int packet[4]) {
   }
   for (int i = 0; i < 4; i++) packet[i] = testPacket[i];
   return true;
+}
+
+
+// Returns the fake temperature if one is set, otherwise the real reading
+float getTestTemperature(float realTemp) {
+  return testTempActive ? testTempC : realTemp;
 }

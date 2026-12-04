@@ -1,63 +1,28 @@
-//reads and validates data packets from the sender
+// packet.ino - reads and validates the frames coming from the sender (the handshake itself is in communication.ino)
+//
+// Frame:  type | seq | len | payload ... | CRC-16 (little-endian)
+//   len = number of bytes after the len field (payload + the 2 CRC bytes)
+//   CRC-16/CCITT-FALSE (poly 0x1021, start 0xFFFF) over type, seq, len and payload
 
-const uint8_t PACKET_START_BYTE = 0xA5;
-
-struct __attribute__((packed)) PacketHeader {
-  uint8_t  start;          // always 0xA5, marks the beginning of a packet //1 byte
-  uint16_t packetNumber;   // +1 for every packet sent, wraps at 65535 --> for packet counting //2 bytes
-  uint8_t  pressureBytes;  // bytes of pressure data after the header (3 sensors x 2 = 6) //1 byte (for the header aka 6)
-  uint8_t  wristBytes;     // bytes of wrist data after that (1 sensor x 2 = 2) //1 byte (for the header)
-};  // 5 bytes, then 6 + 2 data bytes = 13 bytes total
-
-
-// Fills packet[4] = thumb, index, middle, flex. Sets packetNumber for PKT_OK.
-PacketResult parsePacket(const String &value, int packet[4], uint16_t &packetNumber) {
-  size_t len = value.length();
-
-  // old sender: 4 raw ints (16 bytes), no header
-  if (len == sizeof(int) * 4) {
-    memcpy(packet, value.c_str(), sizeof(int) * 4);
-    return PKT_LEGACY;
-  }
-
-  if (len < sizeof(PacketHeader)) return PKT_BAD_SIZE;
-
-  PacketHeader hdr;
-  memcpy(&hdr, value.c_str(), sizeof(hdr));
-
-  if (hdr.start != PACKET_START_BYTE) return PKT_BAD_START;
-  if (hdr.pressureBytes != 6 || hdr.wristBytes != 2) return PKT_BAD_LENGTHS;
-  if (len != sizeof(PacketHeader) + hdr.pressureBytes + hdr.wristBytes) return PKT_BAD_SIZE;
-
-  const uint8_t *data = (const uint8_t *)value.c_str() + sizeof(PacketHeader);
-  for (int i = 0; i < 4; i++) {
-    uint16_t v;
-    memcpy(&v, data + i * 2, 2);
-    packet[i] = v;
-  }
-  packetNumber = hdr.packetNumber;
-  return PKT_OK;
-}
-
-// ---------- packet counting ----------
+// ---------- packet counting (8-bit sequence number, wraps at 255) ----------
 uint32_t totalPacketsReceived = 0;
 uint32_t totalPacketsLost = 0;
 uint32_t totalBadPackets = 0;
-static bool     havePrevPacket = false;
-static uint16_t lastPacketNumber = 0;
-static uint8_t  oldPacketStreak = 0;
+static bool    havePrevPacket = false;
+static uint8_t lastPacketNumber = 0;
+static uint8_t oldPacketStreak = 0;
 
 // Returns true if this is a NEW packet, false if it is a repeat or an old one.
-bool trackPacket(uint16_t n) {
+bool trackPacket(uint8_t n) {
   if (!havePrevPacket) {
     havePrevPacket = true;
     lastPacketNumber = n;
     totalPacketsReceived++;
     return true;
   }
-  uint16_t diff = (uint16_t)(n - lastPacketNumber);   // wraps around correctly at 65535
+  uint8_t diff = (uint8_t)(n - lastPacketNumber);     // wraps around correctly at 255
   if (diff == 0) return false;                         // same packet read again (we poll faster than the sender sends)
-  if (diff >= 0x8000) {                                // looks older than the last one
+  if (diff >= 128) {                                   // looks older than the last one
     if (++oldPacketStreak < 5) return false;           // probably a late or repeated packet: ignore
     oldPacketStreak = 0;                               // 5 in a row: the sender restarted, resync
     lastPacketNumber = n;
@@ -71,7 +36,7 @@ bool trackPacket(uint16_t n) {
   return true;
 }
 
-void resetPacketTracking() { havePrevPacket = false; oldPacketStreak = 0; }  // call on disconnect
+void resetPacketTracking() { havePrevPacket = false; oldPacketStreak = 0; }  // call on disconnect / new handshake
 
 void countBadPacket() { totalBadPackets++; }
 
@@ -83,6 +48,55 @@ void printPacketStats() {
   lastPrintMs = now;
   uint32_t total = totalPacketsReceived + totalPacketsLost;
   float lossPct = total > 0 ? 100.0 * totalPacketsLost / total : 0;
-  Serial.printf("Packets rx:%u lost:%u bad:%u loss:%.1f%%\n",
-                totalPacketsReceived, totalPacketsLost, totalBadPackets, lossPct);
+  Serial.printf("Packets rx:%u lost:%u bad:%u loss:%.1f%% | link:%u cmdChar:%d connected:%d\n",
+                totalPacketsReceived, totalPacketsLost, totalBadPackets, lossPct, linkState, pCmdChar != nullptr, connected);
+}
+// ---------- CRC and frame check ----------
+uint16_t crc16(const uint8_t *d, size_t n) {
+  uint16_t crc = 0xFFFF;
+  for (size_t i = 0; i < n; i++) {
+    crc ^= (uint16_t)d[i] << 8;
+    for (int b = 0; b < 8; b++) crc = (crc & 0x8000) ? (uint16_t)((crc << 1) ^ 0x1021) : (uint16_t)(crc << 1);
+  }
+  return crc;
+}
+
+// true if the bytes are one complete frame with a correct length field and CRC
+static bool frameOk(const uint8_t *b, size_t n) {
+  if (n < 5) return false;                              // type + seq + len + CRC
+  if (b[2] < 2 || n != (size_t)b[2] + 3) return false;  // len must match what we received
+  uint16_t crc = crc16(b, n - 2);
+  return crc == (uint16_t)(b[n - 2] | (b[n - 1] << 8));
+}
+
+// Call with every value read from the data characteristic.
+// Returns true ONLY when it holds a NEW valid DATA frame; packet[4] = thumb, index, middle, flex.
+bool handleIncoming(const String &value, int packet[4]) {
+  if (value.length() == 0) return false;
+  if (value == lastRaw) return false;      // same bytes as the last read: nothing new from the sender
+  lastRaw = value;
+
+  const uint8_t *b = (const uint8_t *)value.c_str();
+  size_t n = value.length();
+  if (!frameOk(b, n)) {
+    countBadPacket();
+    Serial.printf("Bad frame (%d bytes)\n", (int)n);
+    return false;
+  }
+
+  uint8_t type = b[0], seq = b[1], plen = b[2] - 2;
+  const uint8_t *p = b + 3;
+
+  // HELLO is only used during the handshake; a restarted sender is noticed by the 100 ms watchdog
+  if (type == T_HELLO && linkState == LINK_HANDSHAKE) { handleHello(seq, p, plen); return false; }
+
+  if (type == T_DATA && linkState == LINK_STREAMING) {
+    if (plen != statusLen + dataLen) { countBadPacket(); Serial.println("DATA with wrong length"); return false; }
+    if (!trackPacket(seq)) return false;
+    lastValidMs = millis();
+    const uint8_t *d = p + statusLen;      // the data bytes come after the status bytes
+    for (int i = 0; i < 4; i++) packet[i] = d[2 * i] | (d[2 * i + 1] << 8);
+    return true;
+  }
+  return false;                            // anything else is ignored
 }

@@ -8,6 +8,7 @@ void attemptReconnect(unsigned long now) {
   if (now - lastReconnectAttempt > RECONNECT_COOLDOWN_MS) {
     Serial.println("Attempting to reconnect...");
     lastReconnectAttempt = now;
+    reconnectAttempts++;
 
     if (pClient->connect(handAddress)) { //runs if connection has succeeded
       if (!bindCharacteristics()) {

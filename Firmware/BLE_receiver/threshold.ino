@@ -1,4 +1,4 @@
-int noise_floor = 100;   //modify when calibrated with real sensors
+int noise_floor = 0;   //modify when calibrated with real sensors
 int max_pressure = 4000;  //to modify
 int min_flexion = 200; //to modify
 int max_flexion = 3800; //to modify 
