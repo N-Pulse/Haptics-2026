@@ -15,12 +15,12 @@ void updateStatusLED(int pin, bool isConnected, bool dataLost, bool tryingToReco
   unsigned long now = millis();
   bool on;
   if (not isConnected) {
-    on = tryingToReconnect ? ((now % 200) < 100) : false;   // fast blink, or off if we gave up
+    on = tryingToReconnect ? ((now % 200) < 100) : false;   // fast blink or off if it gave up
   } else if (dataLost) {
     unsigned long phase = now % 1000;                        // double blink
     on = (phase < 100) or (phase >= 200 and phase < 300);
   } else {
-    on = true;                                               // all good: solid
+    on = true;                                               
   }
   digitalWrite(pin, on ? HIGH : LOW);
 }

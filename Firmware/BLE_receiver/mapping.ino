@@ -1,13 +1,18 @@
 // will be replaced with real min/max once you've tested actual sensors on hardware
-const int PRESSURE_MIN = 0;
-const int PRESSURE_MAX = 4000;
-const int FLEX_MIN = 200;
-const int FLEX_MAX = 3800;
+const int FLEX_MIN = -60;
+const int FLEX_MAX = 60;
 
-// Maps a value to a vibration motor PWM duty cycle (0-255)
-int mapToVibrationDuty(int rawValue) {
-  int duty = map(rawValue, PRESSURE_MIN, PRESSURE_MAX, 0, 255);
-  return constrain(duty, 0, 255); //to guarantee value is between the correct range
+// Pressure -> vibration group (values 0-4095). Tune these on the hardware.
+const int VIB_LEVEL1_MIN = 10;    // below this: no vibration (sensor noise / no touch)   //without minivolts : 100, 1500, 3000
+const int VIB_LEVEL2_MIN = 85;   // from here: medium
+const int VIB_LEVEL3_MIN = 170;   // from here: fast
+
+// 0 = off, 1 = slow, 2 = medium, 3 = fast
+int mapToVibrationLevel(int rawValue) {
+  if (rawValue < VIB_LEVEL1_MIN) return 0;
+  if (rawValue < VIB_LEVEL2_MIN) return 1;
+  if (rawValue < VIB_LEVEL3_MIN) return 2;
+  return 3;
 }
 
 // Maps a flexion value to a servo angle (0-180 degrees)

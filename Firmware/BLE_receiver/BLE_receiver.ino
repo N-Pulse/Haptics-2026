@@ -20,22 +20,22 @@ const int M4_PIN = 10;
 const int LED_HOT_PIN = 7;
 const int LED_BLUETOOTH_PIN = 6;
 
-const unsigned long DATA_TIMEOUT_MS = 100;        // from meeting: 100-150ms window
-const unsigned long RECONNECT_COOLDOWN_MS = 2000; // don't spam connect attempts
+const unsigned long DATA_TIMEOUT_MS = 100;        
+const unsigned long RECONNECT_COOLDOWN_MS = 2000; 
 
-int reconnectAttempts = 0;
+volatile int reconnectAttempts = 0;
 const int RECONNECT_ATTEMPTS_BEFORE_IDLE = 5;   // after this many failed tries the LED goes off
 
 Servo flexServo;
 
 BLERemoteCharacteristic* pRemoteCharacteristic = nullptr;
-BLEClient* pClient; // global so safety.ino's attemptReconnect() can use it
-BLEAddress handAddress("14:c1:9f:38:aa:ed");
+BLEClient* pClient; 
+BLEAddress handAddress("8c:71:12:f4:e1:c2");
 
-bool connected = false;
-unsigned long lastPacketTime = 0;
+volatile bool connected = false;
+volatile unsigned long lastPacketTime = 0;
 unsigned long lastReconnectAttempt = 0;
-bool actuatorsShutDown = false;
+volatile bool actuatorsShutDown = false;
 
 class MyClientCallback : public BLEClientCallbacks {
   void onConnect(BLEClient* pclient) {
@@ -46,11 +46,10 @@ class MyClientCallback : public BLEClientCallbacks {
   void onDisconnect(BLEClient* pclient) {
     connected = false;
     linkReset();                     
-    pRemoteCharacteristic = nullptr;    // NEW: pointers are stale after a disconnect
+    pRemoteCharacteristic = nullptr;   
   }
 };
 
-// NEW: finds the data characteristic AND the ack characteristic.
 // Call it after every successful connect (setup AND reconnect).
 bool bindCharacteristics() { //after connecting finds sender's service & data caracteristic & ack characterisitc
   BLERemoteService* pRemoteService = pClient->getService(SERVICE_UUID);
@@ -69,10 +68,11 @@ bool bindCharacteristics() { //after connecting finds sender's service & data ca
 
 void setup() {
   Serial.begin(115200);
-  // unsigned long t0 = millis(); //if need S3
-  // while (!Serial && millis() - t0 < 3000) delay(10);   // S3 native USB: wait up to 3 s for the monitor
+  unsigned long t0 = millis(); //if need S3
+  while (!Serial && millis() - t0 < 3000) delay(10);   // S3 native USB: wait up to 3 s for the monitor
   setupMotors(M1_PIN, M2_PIN, M3_PIN, M4_PIN, flexServo);
   setupTempLEDs(LED_HOT_PIN, LED_BLUETOOTH_PIN);
+  startOutputTask();   // LED, pulses, servo and safety now run on their own
 
 #ifdef TEST_MODE
   connected = true;                 // pretend we are paired
@@ -114,9 +114,9 @@ void loop() {
     float filtered_middle = updateFilter(2, packet[2]);
     float filtered_flex   = updateFilter(3, packet[3]);
 
-    int thumb  = pressureThreshold(filtered_thumb) * 10;
-    int index  = pressureThreshold(filtered_index) * 10;
-    int middle = pressureThreshold(filtered_middle) * 10;
+    int thumb  = pressureThreshold(filtered_thumb);
+    int index  = pressureThreshold(filtered_index);
+    int middle = pressureThreshold(filtered_middle);
     int flex   = flexionThreshold(filtered_flex);
 
     Serial.printf("Thumb:%d Index:%d Middle:%d Flex:%d\n", thumb, index, middle, flex);
@@ -126,12 +126,11 @@ void loop() {
     setVibrationMotor(M3_PIN, middle);
     setServoAngle(flexServo, flex);
 
-    lastPacketTime = now;
+    lastPacketTime = millis();  
     actuatorsShutDown = false;
   }
 
   //to print the stats
-  updatePulses();
   #ifndef NO_BLE
   printPacketStats();
   #endif
@@ -149,15 +148,6 @@ void loop() {
     updateHotLED(LED_HOT_PIN, temp);
   }
 
-//safety shut off 
-  if ((not connected or checkDataTimeout(now, lastPacketTime, DATA_TIMEOUT_MS)) and not actuatorsShutDown) { //if no link or no package for 150ms
-    Serial.println("No data / disconnected - triggering safety shutoff");
-    shutdownActuators(M1_PIN, M2_PIN, M3_PIN, flexServo);
-    actuatorsShutDown = true;
-  }
-  if (not connected) servoGoNeutral();   // disconnected: servo returns to neutral
-  
-  updateStatusLED(LED_BLUETOOTH_PIN, connected, actuatorsShutDown,reconnectAttempts < RECONNECT_ATTEMPTS_BEFORE_IDLE);
   #ifndef NO_BLE
   linkTick(now, connected, actuatorsShutDown);
   #endif

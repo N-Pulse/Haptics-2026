@@ -95,7 +95,12 @@ bool handleIncoming(const String &value, int packet[4]) {
     if (!trackPacket(seq)) return false;
     lastValidMs = millis();
     const uint8_t *d = p + statusLen;      // the data bytes come after the status bytes
-    for (int i = 0; i < 4; i++) packet[i] = d[2 * i] | (d[2 * i + 1] << 8);
+    for (int i = 0; i < 4; i++) packet[i] = d[2 * i] | (d[2 * i + 1] << 8);   /////if they go with 2 bytes
+    packet[3] = (int16_t)packet[3];   // flex is signed
+    // packet[0] = d[0];                            // thumb (mV)
+    // packet[1] = d[1];                            // index (mV)
+    // packet[2] = d[2];                            // middle (mV)
+    // packet[3] = (int16_t)(d[3] | (d[4] << 8));   // flex (degrees, signed)
     return true;
   }
   return false;                            // anything else is ignored

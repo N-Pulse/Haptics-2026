@@ -3,9 +3,9 @@
 
 float filterBuffers[NUM_SENSORS][FILTER_WINDOW] = {{0}};
 int filterIndex[NUM_SENSORS] = {0};
-int filterCount[NUM_SENSORS] = {0}; // tracks how many real samples we've seen so far, per sensor
+int filterCount[NUM_SENSORS] = {0}; // tracks how many real samples are seen so far, per sensor
 
-// sensorIndex: 0=thumb, 1=index, 2=middle, 3=flex
+// sensorIndex: 0 = thumb, 1 = index, 2 = middle, 3 = flex
 float updateFilter(int sensorIndex, int rawValue) {
   filterBuffers[sensorIndex][filterIndex[sensorIndex]] = rawValue;
   filterIndex[sensorIndex] = (filterIndex[sensorIndex] + 1) % FILTER_WINDOW;
@@ -15,5 +15,5 @@ float updateFilter(int sensorIndex, int rawValue) {
   for (int i = 0; i < filterCount[sensorIndex]; i++) {
     sum += filterBuffers[sensorIndex][i];
   }
-  return sum / filterCount[sensorIndex]; // average of however many samples we have (up to 5)
+  return sum / filterCount[sensorIndex]; //average up to 5 samples
 }

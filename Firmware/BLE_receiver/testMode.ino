@@ -1,5 +1,5 @@
 // testMode.ino - fake sender for bench tests (no BLE sender needed)
-int testPacket[4] = {0, 0, 0, 2000};   // thumb, index, middle, flex
+int testPacket[4] = {0, 0, 0, 0};   // thumb, index, middle, flex
 bool testDataFlowing = true;
 bool testRampOn = false;
 
@@ -46,7 +46,7 @@ bool getTestPacket(int packet[4]) {
   if (!testDataFlowing) return false;
   if (testRampOn) {
     unsigned long t = millis() % 4000;
-    int p = (t < 2000) ? t * 2 : (4000 - t) * 2;   // triangle wave 0..4000
+    int p = (t < 2000) ? t * 255 / 2000 : (4000 - t) * 255 / 2000;
     testPacket[0] = testPacket[1] = testPacket[2] = p;
   }
   for (int i = 0; i < 4; i++) packet[i] = testPacket[i];

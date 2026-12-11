@@ -1,7 +1,7 @@
 int noise_floor = 0;   //modify when calibrated with real sensors
-int max_pressure = 4000;  //to modify
-int min_flexion = 200; //to modify
-int max_flexion = 3800; //to modify 
+int max_pressure = 255;  //to modify
+int min_flexion = -60; //to modify
+int max_flexion = 60; //to modify 
 
 int pressureThreshold(float value) {
   if (value < noise_floor) return 0;
